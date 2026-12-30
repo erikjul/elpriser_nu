@@ -6,5 +6,6 @@ w(new URL('elpris.html', import.meta.url), s('index.html').replace('/*CSS*/', ()
 
 mkdirSync(new URL('web/', import.meta.url), { recursive: true });
 copyFileSync(new URL('elpris.html', import.meta.url), new URL('web/index.html', import.meta.url));
+for (const f of ['sw.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png']) copyFileSync(new URL('src/' + f, import.meta.url), new URL('web/' + f, import.meta.url));
 copyFileSync(new URL('src/snapshot.json', import.meta.url), new URL('web/data.json', import.meta.url));
 w(new URL('web/_redirects', import.meta.url), '/eds/*  https://api.energidataservice.dk/dataset/:splat  200\n');

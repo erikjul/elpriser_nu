@@ -101,6 +101,20 @@ const Core = (() => {
     }
     return best;
   }
+  // Billig/middel/dyr ud fra døgnets eget prisspænd. Er døgnet næsten fladt, er alt middel.
+  function level(v, day) {
+    if (v == null || !day || day.hi.v - day.lo.v < .15) return 'mid';
+    const p = (v - day.lo.v) / (day.hi.v - day.lo.v); return p <= 1 / 3 ? 'low' : p >= 2 / 3 ? 'high' : 'mid';
+  }
+  // Råd om tre timers forbrug: nu eller senere, kun ud fra kendte priser, der ikke er gået
+  function advice(price, now, known) {
+    const q0 = Math.floor(now / Q) * Q, end = Math.min(known, now + D); let s = 0, n = 0;
+    for (let t = q0; t < q0 + 3 * H; t += Q) { const v = price(t); if (v != null) { s += v; n++; } }
+    if (n < 12) return null;
+    const cur = s / n, best = bestWindow(hourly(price, Math.floor(now / H) * H + H, end), 3);
+    const save = best ? cur - best.v : 0;
+    return { cur, best, save, wait: save >= Math.max(.1, cur * .1), until: end };
+  }
   function quantile(a, p) { const s = [...a].sort((x, y) => x - y); if (!s.length) return null; const i = (s.length - 1) * p, f = Math.floor(i); return s[f] + (s[Math.min(f + 1, s.length - 1)] - s[f]) * (i - f); }
 
   // ---- Prognose: de seneste tre døgns pris på samme tid, justeret for ændring i vind, sol, temperatur og ugedag ----
@@ -162,6 +176,6 @@ const Core = (() => {
     const ha = ((18.697374558 + 24.06570982441908 * d) * 15 + lon) * r - ra;
     return Math.asin(Math.sin(lat * r) * Math.sin(dec) + Math.cos(lat * r) * Math.cos(dec) * Math.cos(ha)) / r;
   }
-  return { Q, H, D, dk, midnight, yearStart, isoDay, localStamp, pad, Series, parseTariffs, parts, hourly, stats, bestWindow, quantile, forecast, sun, ENERGINET };
+  return { Q, H, D, dk, midnight, yearStart, isoDay, localStamp, pad, Series, parseTariffs, parts, hourly, stats, bestWindow, level, advice, quantile, forecast, sun, ENERGINET };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

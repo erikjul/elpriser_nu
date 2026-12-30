@@ -26,6 +26,14 @@ const s = new C.Series(); s.add([[C.H * 10, 100, C.H]]); s.add([[C.H * 8, -5, C.
 assert.equal(s.at(C.H * 8), -5); assert.equal(s.at(C.H * 9), null); assert.equal(s.at(C.H * 10 + C.Q * 3), 100); assert.equal(s.knownEnd(), C.H * 11);
 // billigste vindue
 assert.equal(C.bestWindow([5, 1, 2, 1, 9].map((v, i) => ({ t: i * C.H, v })), 3).t, C.H);
+// farver følger døgnets eget spænd
+const day = { lo: { v: .4 }, hi: { v: 2.1 } };
+assert.deepEqual([.5, 1.2, 2.0].map(v => C.level(v, day)), ['low', 'mid', 'high']); assert.equal(C.level(1, { lo: { v: 1 }, hi: { v: 1.1 } }), 'mid');
+// råd: billige timer, der er gået, må aldrig foreslås
+const T = u('2026-12-30T10:20'), pf = m => t => t < u('2026-12-30T23:00') ? m[C.dk(t).h] : null, K = u('2026-12-30T23:00');
+let ad = C.advice(pf([.1, .1, .1, ...Array(18).fill(2), .9, .8, .9]), T, K); assert.ok(ad.wait && ad.best.t === u('2026-12-30T20:00') && ad.best.t > T);
+ad = C.advice(pf([.1, .1, .1, ...Array(21).fill(1)]), T, K); assert.equal(ad.wait, false);
+assert.equal(C.advice(pf(Array(24).fill(1)), u('2026-12-30T21:30'), K), null);
 // prognosemodel genfinder en kendt sammenhæng
 const w = new Map(), ss = new C.Series(), end = u('2026-12-29T23:00'); let x = 7; const rows = [];
 const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;

@@ -31,11 +31,9 @@ function price(pl, t) { // kendt pris
 function conv(pl, t, spotKr) { const x = Core.parts(S.tariffs, pl, t, spotKr * 1000); return S.mode === 'spot' ? x.spotVat : x.total; }
 const memo = new Map();
 function cached(key, fn) { if (!memo.has(key)) memo.set(key, fn()); return memo.get(key); }
-function limits(pl) { // billig/dyr i forhold til de seneste 30 døgn
-  return cached('lim' + pl.id + S.mode, () => { const now = Date.now(), v = Core.hourly(t => price(pl, t), Core.midnight(now, -30), Core.midnight(now, 1)).map(r => r.v).filter(x => x != null); return v.length ? [Core.quantile(v, 1 / 3), Core.quantile(v, 2 / 3)] : [null, null]; });
-}
 const LV = { low: ['Billig', 'var(--low)'], mid: ['Middel', 'var(--mid)'], high: ['Dyr', 'var(--high)'] };
-function level(pl, v) { const [a, b] = limits(pl); return a == null || v == null ? 'mid' : v <= a ? 'low' : v >= b ? 'high' : 'mid'; }
+const dayStats = (pl, t) => { const add = Math.round((Core.midnight(t) - Core.midnight(Date.now())) / D); return cached('ds' + pl.id + S.mode + add, () => Core.stats(dayRows(pl, add))); };
+const level = (pl, t, v) => Core.level(v, dayStats(pl, t)); // set i forhold til døgnets øvrige timer
 const dayRows = (pl, add) => { const n = Date.now(); return cached('day' + pl.id + S.mode + add, () => Core.hourly(t => price(pl, t), Core.midnight(n, add), Core.midnight(n, add + 1))); };
 
 // ---------- SVG ----------
@@ -117,16 +115,21 @@ function renderPlaces(now) {
   const box = $('places');
   if (!box.children.length) PLACES.forEach((pl, i) => {
     const a = document.createElement('article'); a.className = 'place';
-    a.innerHTML = '<svg class="scene"></svg><div class="in"><h2></h2><p class="adr"></p><div class="now"><b></b><span>kr./kWh</span></div><div class="lvl"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg><span></span></div><p class="next"></p></div><div class="sceneGap"></div><dl class="split"></dl>';
+    a.innerHTML = '<svg class="scene"></svg><div class="in"><h2></h2><p class="adr"></p><div class="now"><b></b><span>kr./kWh</span></div><div class="lvl"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg><span></span></div><div class="tip2"><b></b><p></p></div></div><div class="sceneGap"></div><dl class="split"></dl>';
     a.querySelector('h2').textContent = `${pl.kind} i ${pl.name}`; a.querySelector('.adr').textContent = 'Netselskab: ' + pl.net; box.append(a);
   });
   PLACES.forEach((pl, i) => {
-    const a = box.children[i], x = Core.parts(S.tariffs, pl, now, S.series.at(now)), v = price(pl, now), lv = level(pl, v), end = Math.floor(now / Q) * Q + Q;
+    const a = box.children[i], x = Core.parts(S.tariffs, pl, now, S.series.at(now)), v = price(pl, now), lv = level(pl, now, v), end = Math.floor(now / Q) * Q + Q;
     scene(a.querySelector('.scene'), i, now);
     a.querySelector('.now b').textContent = kr(v);
-    a.querySelector('.lvl').hidden = v == null; a.querySelector('.lvl path').setAttribute('d', ICON[lv]); a.querySelector('.lvl span').textContent = `${LV[lv][0]} lige nu`;
-    const rest = dayRows(pl, 0).concat(dayRows(pl, 1)).filter(r => r.v != null && r.t >= Math.floor(now / H) * H + H && r.t < now + D), st = Core.stats(rest);
-    a.querySelector('.next').textContent = v == null ? (S.err.prices || S.err.tariffs ? 'Prisen kan ikke hentes lige nu' : 'Henter priser') : `Gælder til kl. ${hm(end)}.` + (st ? ` Lavest herfra: ${kr(st.lo.v)} ${dayName(st.lo.t)} kl. ${hm(st.lo.t)}` : '');
+    a.querySelector('.lvl').hidden = v == null; a.querySelector('.lvl path').setAttribute('d', ICON[lv]); a.querySelector('.lvl span').textContent = `${LV[lv][0]} i forhold til resten af døgnet`;
+    const ad = v == null ? null : Core.advice(t => price(pl, t), now, S.series.knownEnd()), h = a.querySelector('.tip2 b'), p = a.querySelector('.tip2 p');
+    if (v == null) { h.textContent = S.err.prices || S.err.tariffs ? 'Prisen kan ikke hentes lige nu' : 'Henter priser'; p.textContent = ''; }
+    else if (!ad) { h.textContent = 'Intet råd endnu'; p.textContent = 'Der mangler priser for de næste tre timer.'; }
+    else if (ad.wait) { h.textContent = `Vent til ${dayName(ad.best.t) === 'i dag' ? '' : dayName(ad.best.t) + ' '}kl. ${hm(ad.best.t)}`; p.textContent = `Tre timers forbrug koster så ${kr(ad.best.v)} kr./kWh i snit mod ${kr(ad.cur)} nu.`; }
+    else { h.textContent = 'Brug bare strøm nu'; p.textContent = `Det bliver ikke mærkbart billigere inden ${dayName(ad.until - 1) === 'i dag' ? '' : dayName(ad.until - 1) + ' '}kl. ${ad.until === Core.midnight(ad.until) ? '24' : hm(ad.until)}.`; }
+    const fcBest = ad && S.fc && Core.bestWindow([...S.fc.map.values()].filter(r => r.t < now + D).map(r => ({ t: r.t, v: conv(pl, r.t, r.v) })), 3);
+    if (fcBest && fcBest.v < Math.min(ad.cur, ad.wait ? ad.best.v : Infinity) - .15) p.textContent += ` Kan det vente, peger prognosen på ca. ${kr(fcBest.v)} ${dayName(fcBest.t)} kl. ${hm(fcBest.t)}.`;
     const dl = a.querySelector('.split'); dl.replaceChildren();
     const items = !x ? [] : S.mode === 'spot' ? [['Spotpris', x.spot], ['Moms', x.spot * .25]] : [['Spotpris', x.spot], [pl.net, x.grid], ['Energinet og afgift', x.tso == null ? null : x.tso + x.tax], [pl.fee ? 'Moms og tillæg' : 'Moms', x.vat == null ? null : x.vat + x.fee]];
     for (const [k, n] of items) { const d = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = kr(n); d.append(dt, dd); dl.append(d); }
@@ -145,12 +148,12 @@ function renderNear(now) {
   const step = W < 560 ? 3 : 1, ni = 24;
   rows.forEach((d, i) => {
     const p = Core.dk(d.t); if (p.min === 0 && p.h % step === 0) el('text', { x: X(i), y: HT - 8, 'text-anchor': i < 2 ? 'start' : 'middle' }, s, Core.pad(p.h));
-    if (d.v != null) el('path', { d: roundBar(X(i) + gap / 2, Math.min(24, bw - gap), y(0), y(d.v)), fill: LV[level(pl, d.v)][1], opacity: i < ni ? .42 : 1 }, s);
+    if (d.v != null) el('path', { d: roundBar(X(i) + gap / 2, Math.min(24, bw - gap), y(0), y(d.v)), fill: LV[level(pl, d.t, d.v)][1], opacity: i < ni ? .42 : 1 }, s);
   });
   if (rows[ni].v != null) { const x = X(ni) + bw / 2, yy = Math.min(y(rows[ni].v), y(0)); el('line', { x1: x, x2: x, y1: 20, y2: yy - 4, stroke: 'var(--ink)', 'stroke-width': 1.5 }, s); el('text', { x, y: 14, 'text-anchor': 'middle', class: 's' }, s, 'Nu ' + kr(rows[ni].v)); }
-  hover(s, rows.length, x => Math.floor((x - l) / bw), i => { hi.setAttribute('x', X(i)); hi.setAttribute('opacity', .08); const d = rows[i]; return [X(i) + bw / 2, d.v == null ? t0 : Math.min(y(d.v), y(0)), d.v == null ? 'Ikke offentliggjort' : kr(d.v) + ' kr./kWh', cap(dayName(d.t)) + ' ' + span(d.t, d.t + Q), d.v == null ? '' : LV[level(pl, d.v)][0]]; }, () => hi.setAttribute('opacity', 0));
+  hover(s, rows.length, x => Math.floor((x - l) / bw), i => { hi.setAttribute('x', X(i)); hi.setAttribute('opacity', .08); const d = rows[i]; return [X(i) + bw / 2, d.v == null ? t0 : Math.min(y(d.v), y(0)), d.v == null ? 'Ikke offentliggjort' : kr(d.v) + ' kr./kWh', cap(dayName(d.t)) + ' ' + span(d.t, d.t + Q), d.v == null ? '' : LV[level(pl, d.t, d.v)][0]]; }, () => hi.setAttribute('opacity', 0));
   $('nearNote').textContent = `${pl.name}, kr./kWh pr. kvarter`;
-  const [a, z] = limits(pl); legend($('legend'), [['low', `Billig, op til ${kr(a)}`], ['mid', 'Middel'], ['high', `Dyr, fra ${kr(z)}`]].map(([k, n]) => [`background:${LV[k][1]}`, n]), 'Set i forhold til de seneste 30 døgn');
+  legend($('legend'), [['low', 'Billig'], ['mid', 'Middel'], ['high', 'Dyr']].map(([k, n]) => [`background:${LV[k][1]}`, n]), 'Set i forhold til døgnets øvrige timer');
   table($('nearTbl'), ['Tidspunkt', 'Kr./kWh'], rows.map(d => [`${cap(dayName(d.t))} ${span(d.t, d.t + Q)}`, kr(d.v)]));
 }
 function legend(box, items, note) { box.replaceChildren(...items.map(([st, n, c]) => { const e = document.createElement('span'), i = document.createElement('i'); i.style.cssText = st; if (c) i.className = c; e.append(i, n); return e; })); if (note) { const e = document.createElement('span'); e.textContent = note; box.append(e); } }
@@ -168,15 +171,16 @@ function renderDay(now) {
   const paths = rows.map(d => {
     const h = Core.dk(d.t).h, a = ang(h) + .016, b = ang(h + 1) - .016; if (d.v == null) return el('path', {}, s);
     const R = rad(d.v), rr = Math.min(5, (R - r0) / 2), da = rr / R, P = (a, r) => pt(a, r).map(n => n.toFixed(2)).join(' ');
-    return el('path', { d: `M${P(a, r0)}L${P(a, R - rr)}Q${P(a, R)} ${P(a + da, R)}A${R} ${R} 0 0 1 ${P(b - da, R)}Q${P(b, R)} ${P(b, R - rr)}L${P(b, r0)}A${r0} ${r0} 0 0 0 ${P(a, r0)}Z`, fill: LV[level(pl, d.v)][1], opacity: S.day === 0 && d.t + H <= now ? .42 : 1 }, s);
+    return el('path', { d: `M${P(a, r0)}L${P(a, R - rr)}Q${P(a, R)} ${P(a + da, R)}A${R} ${R} 0 0 1 ${P(b - da, R)}Q${P(b, R)} ${P(b, R - rr)}L${P(b, r0)}A${r0} ${r0} 0 0 0 ${P(a, r0)}Z`, fill: LV[level(pl, d.t, d.v)][1], opacity: S.day === 0 && d.t + H <= now ? .42 : 1 }, s);
   });
   if (S.day === 0) { const p = Core.dk(now), a = ang(p.h + p.min / 60), [x1, y1] = pt(a, r0 - 14), [x2, y2] = pt(a, r1 + 6); el('line', { x1, y1, x2, y2, stroke: 'var(--card)', 'stroke-width': 6 }, s); el('line', { x1, y1, x2, y2, stroke: 'var(--ink)', 'stroke-width': 2.5, 'stroke-linecap': 'round' }, s); el('circle', { cx: x1, cy: y1, r: 5, fill: 'var(--ink)' }, s); }
   el('text', { x: c, y: c - 24, 'text-anchor': 'middle' }, s, 'Gennemsnit'); el('text', { x: c, y: c + 14, 'text-anchor': 'middle', class: 'big' }, s, kr(st.avg)); el('text', { x: c, y: c + 38, 'text-anchor': 'middle' }, s, 'kr./kWh');
   const clr = () => paths.forEach(p => p.removeAttribute('stroke'));
   hover(s, rows.length, (x, y) => { const d = Math.hypot(x - c, y - c); if (d < r0 - 10 || d > r1 + 30) return -1; const h = Math.floor(((Math.atan2(x - c, c - y) + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 24); return rows.findIndex(d => Core.dk(d.t).h === h); },
     i => { clr(); const d = rows[i], p = pt(ang(Core.dk(d.t).h + .5), d.v == null ? r0 : rad(d.v)); paths[i].setAttribute('stroke', 'var(--ink)'); paths[i].setAttribute('stroke-width', 2); return [p[0], p[1], kr(d.v) + ' kr./kWh', cap(dayName(d.t)) + ' ' + span(d.t, d.t + H)]; }, clr);
-  const w = Core.bestWindow(rows, 3);
-  facts.replaceChildren(fact('Billigste time', span(st.lo.t, st.lo.t + H), `${kr(st.lo.v)} kr./kWh`, 'var(--low)'), fact('Dyreste time', span(st.hi.t, st.hi.t + H), `${kr(st.hi.v)} kr./kWh`, 'var(--high)'), ...(w ? [fact('Tre billigste timer i træk', span(w.t, w.end), `${kr(w.v)} kr./kWh i snit. Godt til opvask, vask og opladning`)] : []));
+  const left = S.day ? Core.bestWindow(rows, 3) : Core.bestWindow(rows.filter(d => d.t >= Math.floor(now / H) * H), 3);
+  const gone = d => S.day === 0 && d.t + H <= now ? ' (overstået)' : '';
+  facts.replaceChildren(fact('Billigste time' + gone(st.lo), span(st.lo.t, st.lo.t + H), `${kr(st.lo.v)} kr./kWh`, 'var(--low)'), fact('Dyreste time' + gone(st.hi), span(st.hi.t, st.hi.t + H), `${kr(st.hi.v)} kr./kWh`, 'var(--high)'), ...(left ? [fact(S.day ? 'Tre billigste timer i træk' : 'Tre billigste timer, der er tilbage i dag', span(left.t, left.end), `${kr(left.v)} kr./kWh i snit. Bedst til opvask, vask og opladning`)] : []));
   table($('dayTbl'), ['Time', 'Kr./kWh'], rows.map(d => [span(d.t, d.t + H), kr(d.v)]));
 }
 function fact(k, t, sub, c, unit) { const d = document.createElement('div'); d.className = 'fact'; if (c) d.style.setProperty('--c', c); const a = document.createElement('div'), b = document.createElement('div'), p = document.createElement('p'); a.className = 'k'; a.textContent = k; b.className = 't'; b.textContent = t; if (unit) { const u = document.createElement('span'); u.className = 'unit'; u.textContent = ' ' + unit; b.append(u); } p.textContent = sub; d.append(a, b, p); return d; }
@@ -239,8 +243,8 @@ function render() {
   seg($('segMode'), [['total', 'Samlet pris'], ['spot', 'Kun spotpris']], S.mode, v => set('mode', v));
   for (const f of [renderPlaces, renderNear, renderDay, renderAhead, renderYear]) f(now);
   clock();
-  const al = $('alert'), stale = S.series.at(now) == null || now - S.fetched > 36 * H; al.hidden = !(S.err.prices || S.err.tariffs);
-  if (!al.hidden) al.textContent = S.err.prices ? (stale ? 'Kunne ikke hente elpriser. Tjek din internetforbindelse, eller prøv igen om lidt.' : `Kunne ikke hente nye tal. Du ser priser hentet ${date(S.fetched)} kl. ${hm(S.fetched)}.`) : S.tariffs.length ? 'Kunne ikke hente nye tariffer. De senest hentede bruges.' : 'Kunne ikke hente tariffer, så samlet pris kan ikke vises.';
+  const al = $('alert'), stale = S.series.at(now) == null || now - S.fetched > 36 * H; off = navigator.onLine === false; al.hidden = !(off || S.err.prices || S.err.tariffs);
+  if (!al.hidden) al.textContent = off && !stale ? `Du er offline. Du ser priser hentet ${date(S.fetched)} kl. ${hm(S.fetched)}.` : S.err.prices ? (stale ? 'Kunne ikke hente elpriser. Tjek din internetforbindelse, eller prøv igen om lidt.' : `Kunne ikke hente nye tal. Du ser priser hentet ${date(S.fetched)} kl. ${hm(S.fetched)}.`) : S.tariffs.length ? 'Kunne ikke hente nye tariffer. De senest hentede bruges.' : 'Kunne ikke hente tariffer, så samlet pris kan ikke vises.';
   $('srcNote').textContent = 'Priser og tariffer kommer fra Energi Data Service (Energinet), vejrdata fra Open-Meteo.' + (S.fetched ? ` Senest opdateret ${date(S.fetched)} kl. ${hm(S.fetched)}.` : '') + (S.backup ? ' Nye spotpriser hentes lige nu som timepriser fra elprisenligenu.dk.' : '');
 }
 function clock() { const n = Date.now(), p = Core.dk(n); $('clock').textContent = `${cap(WD[p.wd])} ${p.d}. ${MO[p.m]}, kl. ${hm(n)}`; }
@@ -306,6 +310,8 @@ function tick() {
   if (n - lastTry > (missing || S.err.prices || S.err.tariffs || S.err.year || S.err.weather ? 5 : 60) * 6e4) { lastTry = n; load(); }
 }
 setInterval(tick, 5000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+addEventListener('online', () => { lastTry = Date.now(); load(); }); addEventListener('offline', render);
+if ('serviceWorker' in navigator && EDS) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
 let rw = innerWidth, rt; addEventListener('resize', () => { if (innerWidth !== rw) { rw = innerWidth; clearTimeout(rt); rt = setTimeout(render, 120); } });
 render(); load(); document.fonts && document.fonts.ready.then(render);
 })();
