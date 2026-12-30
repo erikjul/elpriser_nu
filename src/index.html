@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0f2b3a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Elpris">
+<title>Elpris: Brejning og Houvig</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230f2b3a'/%3E%3Cpath d='M36 9 17 36h13l-3 19 20-28H34z' fill='%23f7c66b'/%3E%3C/svg%3E">
+<style>/*CSS*/</style>
+</head>
+<body>
+<header class="top">
+  <h1>Elpris</h1>
+  <p id="clock" aria-live="off"></p>
+</header>
+<div id="alert" class="alert" role="status" hidden></div>
+<main>
+  <section class="places" id="places" aria-label="Aktuel elpris på de to adresser"></section>
+
+  <div class="bar" id="bar">
+    <div class="seg" id="segPlace" role="group" aria-label="Vis detaljer for"></div>
+    <div class="seg" id="segMode" role="group" aria-label="Pristype"></div>
+  </div>
+
+  <section class="block">
+    <header><h2>Seks timer tilbage, seks timer frem</h2><p id="nearNote"></p></header>
+    <div class="chart" id="near"></div>
+    <div class="legend" id="legend"></div>
+    <details><summary>Vis tallene</summary><div class="tbl" id="nearTbl"></div></details>
+  </section>
+
+  <section class="block">
+    <header><h2>Døgnets billigste og dyreste timer</h2><div class="seg small" id="segDay" role="group" aria-label="Vælg dag"></div></header>
+    <div class="dayGrid"><div class="chart dial" id="dial"></div><div class="facts" id="dayFacts"></div></div>
+    <details><summary>Vis tallene</summary><div class="tbl" id="dayTbl"></div></details>
+  </section>
+
+  <section class="block">
+    <header><h2>De næste tre døgn</h2><p id="aheadNote"></p></header>
+    <div class="chart" id="ahead"></div>
+    <div class="legend" id="aheadLegend"></div>
+    <div class="days" id="days"></div>
+    <details><summary>Vis tallene</summary><div class="tbl" id="aheadTbl"></div></details>
+  </section>
+
+  <section class="block">
+    <header><h2>Året</h2><div class="seg small" id="segYear" role="group" aria-label="Vælg periode"></div></header>
+    <div class="yearFacts" id="yearFacts"></div>
+    <h3>Gennemsnit pr. måned</h3>
+    <div class="chart" id="months"></div>
+    <details><summary>Vis tallene</summary><div class="tbl" id="yearTbl"></div></details>
+  </section>
+
+  <section class="foot">
+    <div>
+      <h2>Din elaftale</h2>
+      <p>Skriv dit elselskabs tillæg pr. kWh inkl. moms, så passer prisen med din regning. Det står i din aftale. Tillægget gemmes kun i denne browser.</p>
+      <div class="fees" id="fees"></div>
+    </div>
+    <div>
+      <h2>Sådan er prisen beregnet</h2>
+      <p>Samlet pris er spotpris i Vestdanmark (DK1), det lokale netselskabs tarif, Energinets tariffer, elafgift og 25 % moms. Faste abonnementer er ikke med.</p>
+      <p id="srcNote"></p>
+      <button class="btn" id="reload">Hent nye tal</button>
+    </div>
+  </section>
+</main>
+<div id="tip" class="tip" hidden></div>
+<script>/*CORE*/</script>
+<script>/*APP*/</script>
+</body>
+</html>
