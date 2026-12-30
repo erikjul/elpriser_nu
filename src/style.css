@@ -84,5 +84,6 @@ th,td{text-align:right;padding:5px 18px 5px 0;border-bottom:1px solid var(--grid
  .block{padding:20px 18px 14px;border-radius:18px}.place{min-height:400px}.place .in{padding:20px 20px 0}.sceneGap{height:120px}.split{padding:12px 20px 14px}
  .days{grid-template-columns:1fr 1fr}.yearFacts{grid-template-columns:1fr;gap:18px}.now{margin-top:14px}
  .dial text{font-size:19px}.dial .big{font-size:44px}
+ .bar{display:contents}#segPlace{position:sticky;top:8px;z-index:5;box-shadow:0 0 0 8px var(--plane)}#segMode{margin-top:-8px}
  .bar .seg{flex:1 1 auto}.bar .seg button{flex:1;padding:8px 12px}
 }

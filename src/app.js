@@ -54,14 +54,17 @@ function showTip(x, y, strong, ...lines) {
   tip.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, x - r.width / 2)) + 'px'; tip.style.top = (y - r.height - 14 < 8 ? y + 18 : y - r.height - 14) + 'px';
 }
 const hideTip = () => { tip.hidden = true; };
-addEventListener('scroll', hideTip, { passive: true });
+let hoverOff = null; // rydder markøren i den graf, der sidst blev rørt
+const endHover = () => { if (hoverOff) hoverOff(); };
+addEventListener('scroll', endHover, { passive: true });
+addEventListener('pointerdown', e => { if (!e.target.closest('.chart svg')) endHover(); });
 // pick(x,y) -> indeks; show(i) tegner markering og returnerer [svgX, svgY, ...tekst]
 function hover(s, n, pick, show, clear) {
   let cur = -1;
-  const go = i => { if (i < 0 || i >= n) return off(); cur = i; const [x, y, ...t] = show(i); const m = s.getScreenCTM(); showTip(m.a * x + m.e, m.d * y + m.f, ...t); };
-  const off = () => { cur = -1; clear(); hideTip(); };
+  const go = i => { if (i < 0 || i >= n) return off(); if (hoverOff !== off) endHover(); hoverOff = off; cur = i; const [x, y, ...t] = show(i); const m = s.getScreenCTM(); showTip(m.a * x + m.e, m.d * y + m.f, ...t); };
+  const off = () => { cur = -1; if (hoverOff === off) hoverOff = null; clear(); hideTip(); };
   const at = e => { const m = s.getScreenCTM(); go(pick((e.clientX - m.e) / m.a, (e.clientY - m.f) / m.d)); };
-  s.onpointermove = at; s.onpointerdown = at; s.onpointerleave = off; s.onblur = off;
+  s.onpointermove = at; s.onpointerdown = at; s.onpointerleave = off; s.onpointercancel = off; s.onblur = off;
   s.onkeydown = e => { const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (k) { e.preventDefault(); go(Math.max(0, Math.min(n - 1, cur < 0 ? 0 : cur + k))); } else if (e.key === 'Escape') off(); };
 }
 function table(box, head, rows) {
